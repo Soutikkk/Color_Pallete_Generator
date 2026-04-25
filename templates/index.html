@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chroma - Color Palette Generator</title>
+    <meta name="description" content="Generate beautiful, harmonious color palettes intelligently.">
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="logo">
+            <i class="fa-solid fa-palette"></i> Chroma
+        </div>
+        <div class="controls">
+            <div class="control-group">
+                <label for="base-color">Base Color</label>
+                <input type="color" id="base-color" value="#4361ee" title="Choose a base color">
+            </div>
+            <div class="control-group">
+                <label for="mode">Harmony</label>
+                <select id="mode">
+                    <option value="random">Random</option>
+                    <option value="analogous" selected>Analogous</option>
+                    <option value="complementary">Complementary</option>
+                    <option value="triadic">Triadic</option>
+                </select>
+            </div>
+            <button id="generate-btn" class="primary-btn" title="Press Space to generate">
+                <i class="fa-solid fa-rotate"></i> Regenerate
+            </button>
+        </div>
+        <div class="actions">
+            <button id="export-json" class="icon-btn-nav" title="Export JSON"><i class="fa-solid fa-code"></i></button>
+            <button id="export-img" class="icon-btn-nav" title="Download Image"><i class="fa-solid fa-image"></i></button>
+            <button id="share-url" class="icon-btn-nav" title="Copy Share URL"><i class="fa-solid fa-link"></i></button>
+            <div class="divider"></div>
+            <button id="theme-toggle" class="icon-btn-nav" title="Toggle Theme"><i class="fa-solid fa-moon"></i></button>
+        </div>
+    </nav>
+
+    <main class="main-content">
+        <div class="card">
+            <div class="palette-container" id="palette">
+                <!-- Color columns injected via JS -->
+            </div>
+            <div class="card-footer">
+                <p class="hint">Press <kbd>Space</kbd> to regenerate palette</p>
+            </div>
+        </div>
+    </main>
+
+    <div id="toast" class="toast">Copied to clipboard!</div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
