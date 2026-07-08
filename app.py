@@ -1,141 +1,131 @@
-import os
-from flask import Flask, render_template, request, jsonify
 import random
+import colorsys
+from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 
-def clamp(v):
-    return max(0, min(255, int(round(v))))
+PALETTE_SIZE = 5
+LIGHTNESS_SHIFT = 0.2
+MIN_LIGHTNESS = 0.1
+MAX_LIGHTNESS = 0.9
 
-def hex_to_rgb(hex_color):
-    hex_color = hex_color.lstrip('#')
-    if len(hex_color) != 6:
-        hex_color = 'cccccc' # Fallback
-    return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
 
-def rgb_to_hex(rgb):
-    return '#{:02x}{:02x}{:02x}'.format(clamp(rgb[0]), clamp(rgb[1]), clamp(rgb[2]))
+def clamp(v: float) -> int:
+    return int(min(255, max(0, round(v))))
 
-def rgb_to_hsl(rgb):
-    r, g, b = [clamp(x) / 255.0 for x in rgb]
-    cmax = max(r, g, b)
-    cmin = min(r, g, b)
-    diff = cmax - cmin
-    
-    if diff == 0:
-        h = 0
-    elif cmax == r:
-        h = (60 * ((g - b) / diff) + 360) % 360
-    elif cmax == g:
-        h = (60 * ((b - r) / diff) + 120) % 360
-    elif cmax == b:
-        h = (60 * ((r - g) / diff) + 240) % 360
-    else:
-        h = 0
-        
-    l = (cmax + cmin) / 2
-    
-    if diff == 0:
-        s = 0
-    else:
-        s = diff / (1 - abs(2 * l - 1))
-        
-    return h, s, l
 
-def hsl_to_rgb(hsl):
+def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+    try:
+        hex_color = hex_color.strip().lstrip("#")
+        if len(hex_color) != 6:
+            raise ValueError
+        return tuple(int(hex_color[i:i + 2], 16) for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return (204, 204, 204)
+
+
+def rgb_to_hex(rgb: tuple[int, int, int]) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*(clamp(c) for c in rgb))
+
+
+def rgb_to_hsl(rgb: tuple[int, int, int]) -> tuple[float, float, float]:
+    r, g, b = [c / 255 for c in rgb]
+    h, l, s = colorsys.rgb_to_hls(r, g, b)
+    return h * 360, s, l
+
+
+def hsl_to_rgb(hsl: tuple[float, float, float]) -> tuple[int, int, int]:
     h, s, l = hsl
-    c = (1 - abs(2 * l - 1)) * s
-    x = c * (1 - abs((h / 60) % 2 - 1))
-    m = l - c / 2
-    
-    if 0 <= h < 60:
-        r, g, b = c, x, 0
-    elif 60 <= h < 120:
-        r, g, b = x, c, 0
-    elif 120 <= h < 180:
-        r, g, b = 0, c, x
-    elif 180 <= h < 240:
-        r, g, b = 0, x, c
-    elif 240 <= h < 300:
-        r, g, b = x, 0, c
-    elif 300 <= h < 360:
-        r, g, b = c, 0, x
-    else:
-        r, g, b = 0, 0, 0
-        
-    return ((r + m) * 255, (g + m) * 255, (b + m) * 255)
+    r, g, b = colorsys.hls_to_rgb(h / 360, l, s)
+    return (
+        clamp(r * 255),
+        clamp(g * 255),
+        clamp(b * 255),
+    )
 
-def get_text_color(rgb):
-    # Calculate relative luminance to determine text color
+
+def text_color(rgb: tuple[int, int, int]) -> str:
     brightness = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000
-    return '#000000' if brightness > 128 else '#ffffff'
+    return "#000000" if brightness > 128 else "#ffffff"
 
-@app.route('/')
-def index():
-    return render_template('index.html')
 
-@app.route('/api/generate', methods=['POST'])
-def generate():
-    data = request.json or {}
-    mode = data.get('mode', 'random')
-    base_hex = data.get('base_color')
-    locked_indices = data.get('locked_indices', [])
-    current_colors = data.get('current_colors', [])
+def random_palette():
+    return [
+        (
+            random.randrange(360),
+            random.uniform(0.3, 0.9),
+            random.uniform(0.3, 0.9),
+        )
+        for _ in range(PALETTE_SIZE)
+    ]
 
-    if not base_hex:
-        base_hex = '#{:06x}'.format(random.randint(0, 0xFFFFFF))
-        
-    base_rgb = hex_to_rgb(base_hex)
-    base_hsl = rgb_to_hsl(base_rgb)
-    h, s, l = base_hsl
-    
-    palette_hsl = []
-    if mode == 'analogous':
-        palette_hsl = [
+
+def build_palette(mode: str, h: float, s: float, l: float):
+    lighter = min(MAX_LIGHTNESS, l + LIGHTNESS_SHIFT)
+    darker = max(MIN_LIGHTNESS, l - LIGHTNESS_SHIFT)
+
+    generators = {
+        "analogous": lambda: [
             ((h - 60) % 360, s, l),
             ((h - 30) % 360, s, l),
             (h, s, l),
             ((h + 30) % 360, s, l),
-            ((h + 60) % 360, s, l)
-        ]
-    elif mode == 'complementary':
-        palette_hsl = [
-            (h, s, min(0.9, l + 0.2)),
+            ((h + 60) % 360, s, l),
+        ],
+        "complementary": lambda: [
+            (h, s, lighter),
             (h, s, l),
-            (h, s, max(0.1, l - 0.2)),
+            (h, s, darker),
             ((h + 180) % 360, s, l),
-            ((h + 180) % 360, s, max(0.1, l - 0.2))
-        ]
-    elif mode == 'triadic':
-        palette_hsl = [
+            ((h + 180) % 360, s, darker),
+        ],
+        "triadic": lambda: [
             (h, s, l),
-            (h, s, min(0.9, l + 0.2)),
+            (h, s, lighter),
             ((h + 120) % 360, s, l),
             ((h + 240) % 360, s, l),
-            ((h + 240) % 360, s, max(0.1, l - 0.2))
-        ]
-    else: # random
-        palette_hsl = [(random.randint(0, 359), random.uniform(0.3, 0.9), random.uniform(0.3, 0.9)) for _ in range(5)]
-        
+            ((h + 240) % 360, s, darker),
+        ],
+    }
+
+    return generators.get(mode, random_palette)()
+
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+
+@app.route("/api/generate", methods=["POST"])
+def generate():
+    data = request.get_json(silent=True) or {}
+
+    mode = data.get("mode", "random")
+    base_hex = data.get("base_color") or f"#{random.randint(0, 0xFFFFFF):06x}"
+
+    locked = set(data.get("locked_indices", []))
+    current = data.get("current_colors", [])
+
+    h, s, l = rgb_to_hsl(hex_to_rgb(base_hex))
+    palette_hsl = build_palette(mode, h, s, l)
+
     palette = []
-    for i, (ph, ps, pl) in enumerate(palette_hsl):
-        if i in locked_indices and i < len(current_colors):
-            # Preserve locked color
-            color_hex = current_colors[i]
-            prgb = hex_to_rgb(color_hex)
+
+    for i, color_hsl in enumerate(palette_hsl):
+        if i in locked and i < len(current):
+            rgb = hex_to_rgb(current[i])
         else:
-            # Generate new color
-            prgb = hsl_to_rgb((ph, ps, pl))
-            color_hex = rgb_to_hex(prgb)
-            
+            rgb = hsl_to_rgb(color_hsl)
+
         palette.append({
-            'hex': color_hex,
-            'rgb': f"rgb({clamp(prgb[0])}, {clamp(prgb[1])}, {clamp(prgb[2])})",
-            'text_color': get_text_color(prgb),
-            'locked': i in locked_indices
+            "hex": rgb_to_hex(rgb),
+            "rgb": f"rgb({rgb[0]}, {rgb[1]}, {rgb[2]})",
+            "text_color": text_color(rgb),
+            "locked": i in locked,
         })
-        
+
     return jsonify(palette)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     app.run(debug=True, port=5000)
